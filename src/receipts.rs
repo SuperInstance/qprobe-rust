@@ -20,7 +20,8 @@
 //!
 //! [`Ledger::verify`] walks the whole chain and reports the first break.
 //! The chain detects: field edits (hash mismatch), reordering and
-//! deletion (`seq` + `prev_hash` mismatch), truncation. See the security
+//! deletion inside the chain (`seq` + `prev_hash` mismatch). Cutting whole lines
+//! from the end is only visible against a head hash kept elsewhere. See the security
 //! note on [`crate::hashing`] for the honest non-cryptographic status of
 //! the default hasher.
 //!
@@ -46,7 +47,7 @@
 //! ```
 
 use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -167,6 +168,25 @@ pub struct Ledger {
     loaded: bool,
 }
 
+/// The receipts in the file at `path`, or `None` if there is no file. Any
+/// other failure to read is an error, never an empty ledger.
+fn read_ledger(path: &Path) -> Result<Option<Vec<Receipt>>> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let mut receipts = Vec::new();
+    for line in BufReader::new(file).lines() {
+        let line = line?;
+        let line = line.trim();
+        if !line.is_empty() {
+            receipts.push(Receipt::from_line(line)?);
+        }
+    }
+    Ok(Some(receipts))
+}
+
 impl Ledger {
     /// Open (or create) the ledger at `path`.
     ///
@@ -187,15 +207,7 @@ impl Ledger {
         if self.loaded {
             return Ok(());
         }
-        if let Ok(file) = File::open(&self.path) {
-            for line in BufReader::new(file).lines() {
-                let line = line?;
-                let line = line.trim();
-                if !line.is_empty() {
-                    self.receipts.push(Receipt::from_line(line)?);
-                }
-            }
-        }
+        self.receipts = read_ledger(&self.path)?.unwrap_or_default();
         self.loaded = true;
         Ok(())
     }
@@ -272,22 +284,56 @@ impl Ledger {
         }
         let mut fh = OpenOptions::new()
             .create(true)
+            .read(true)
             .append(true)
             .open(&self.path)?;
-        fh.write_all(receipt.to_line().as_bytes())?;
+        let mut line = receipt.to_line();
+        // Do not glue the receipt onto a last line that lost its newline.
+        if fh.metadata()?.len() > 0 {
+            let mut last = [0u8];
+            fh.seek(SeekFrom::End(-1))?;
+            fh.read_exact(&mut last)?;
+            if last != *b"\n" {
+                line.insert(0, '\n');
+            }
+        }
+        fh.write_all(line.as_bytes())?;
         self.receipts.push(receipt.clone());
         Ok(receipt)
     }
 
-    /// Walk the chain. Returns a report; `ok` is true iff intact.
+    /// Read the file again and walk the chain. Returns a report; `ok` is true
+    /// iff intact.
     ///
-    /// Detects field edits (hash mismatch), reorder/delete (prev_hash
-    /// mismatch), and truncation/gaps (seq mismatch).
+    /// Detects field edits (hash mismatch), reordering and deletion inside
+    /// the chain (`seq` and `prev_hash` mismatch), and the loss of receipts this
+    /// handle has already read or written. A fresh handle cannot tell that
+    /// whole lines were cut from the end: keep [`VerifyReport::head`] somewhere
+    /// else and compare. A ledger with no file verifies with `n = 0` and says
+    /// so in `reason`.
     ///
     /// # Errors
     /// [`Error::Io`]/[`Error::Serialization`] on a corrupt ledger file.
     pub fn verify(&mut self) -> Result<VerifyReport> {
-        self.ensure_loaded()?;
+        let on_disk = read_ledger(&self.path)?;
+        let exists = on_disk.is_some();
+        let on_disk = on_disk.unwrap_or_default();
+        if let Some(last) = self.receipts.last() {
+            let kept = on_disk
+                .get(self.receipts.len() - 1)
+                .is_some_and(|r| r.hash == last.hash);
+            if !kept {
+                return Ok(VerifyReport {
+                    ok: false,
+                    n: on_disk.len(),
+                    first_broken_seq: Some(on_disk.len().min(self.receipts.len()) as u64),
+                    reason: "receipts seen earlier are missing or were replaced".to_string(),
+                    head: None,
+                });
+            }
+        }
+        self.receipts = on_disk;
+        self.loaded = true;
         let mut prev_hash = GENESIS_HASH.to_string();
         for (i, r) in self.receipts.iter().enumerate() {
             let i = i as u64 + 1;
@@ -331,7 +377,12 @@ impl Ledger {
             ok: true,
             n: self.receipts.len(),
             first_broken_seq: None,
-            reason: "chain intact".to_string(),
+            reason: if exists {
+                "chain intact"
+            } else {
+                "no ledger file: nothing recorded"
+            }
+            .to_string(),
             head: Some(prev_hash),
         })
     }

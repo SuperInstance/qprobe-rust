@@ -20,7 +20,7 @@
 //!    attached to the exact bytes that were asked.
 //! 2. **The ledger** — [`receipts::Ledger`]: an append-only JSONL chain of
 //!    receipts, each one hashing the previous. Field edits, reordering,
-//!    and deletions all break the chain loudly; nothing is "fixed up".
+//!    and deletions inside the chain break it; nothing is "fixed up".
 //! 3. **The passports** — [`calibration`]: per (question,
 //!    judge\@version) Beta-Bernoulli posteriors with exact tail
 //!    probabilities, a fail-closed status trichotomy
@@ -63,12 +63,16 @@
 //!
 //! // 3. Maintain the derived passport index.
 //! let mut lib = Library::new();
-//! lib.add_question(q);
+//! lib.add_question(q).unwrap();
 //! lib.upsert_passport(&qid, &judge_key("oracle", "1.0.0"), Some(true), false, None);
 //!
 //! let report = library_report(&lib);
 //! assert_eq!(report.judges["oracle@1.0.0"].statuses["INSUFFICIENT"], 1);
 //! ```
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 pub mod calibration;
 pub mod error;

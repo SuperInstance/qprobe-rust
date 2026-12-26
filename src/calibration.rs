@@ -153,7 +153,8 @@ impl fmt::Display for Status {
 
 /// Continued fraction for the incomplete beta function (Lentz).
 fn betacf(a: f64, b: f64, x: f64) -> f64 {
-    const MAXIT: usize = 300;
+    // Convergence takes on the order of sqrt(max(a, b)) steps.
+    const MAXIT: usize = 200_000;
     const EPS: f64 = 3.0e-15;
     const FPMIN: f64 = 1.0e-300;
     let (qab, qap, qam) = (a + b, a + 1.0, a - 1.0);
@@ -191,10 +192,11 @@ fn betacf(a: f64, b: f64, x: f64) -> f64 {
         let delta = d * c;
         h *= delta;
         if (delta - 1.0).abs() < EPS {
-            break;
+            return h;
         }
     }
-    h
+    // Not converged: not known, rather than a wrong number.
+    f64::NAN
 }
 
 /// Lanczos approximation of ln Γ(z) for z > 0.
@@ -235,6 +237,8 @@ fn ln_gamma(z: f64) -> f64 {
 }
 
 /// Regularized incomplete beta `I_x(a, b)` = CDF of Beta(a, b) at x.
+///
+/// NaN if the continued fraction does not converge.
 ///
 /// Values cross-checked against the original Python implementation
 /// (Numerical Recipes §6.4 port).
@@ -286,7 +290,12 @@ pub fn posterior(bucket: Option<&PosteriorInput>) -> Posterior {
         Some(b) => (b.n, b.k, b.abstentions),
         None => (0, 0, 0),
     };
-    let (alpha, beta) = (1.0 + k as f64, 1.0 + n as f64 - k as f64);
+    // More correct than answered is not evidence: everything is unknown.
+    let (alpha, beta) = if k > n {
+        (f64::NAN, f64::NAN)
+    } else {
+        (1.0 + k as f64, 1.0 + (n - k) as f64)
+    };
     let mean = alpha / (alpha + beta);
     let variance = alpha * beta / ((alpha + beta).powi(2) * (alpha + beta + 1.0));
     let p_gt_half = 1.0 - betainc(alpha, beta, 0.5);
@@ -395,7 +404,8 @@ impl NcGate {
 /// Overall block of [`LibraryReport`].
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct OverallStatus {
-    /// `OK` iff no gate failed for any judge with data.
+    /// `OK` iff there is at least one judge and one critical question, and
+    /// every judge passes both gates; otherwise `INSUFFICIENT`.
     pub status: String,
     /// Every gate failure, one string each.
     pub reasons: Vec<String>,
@@ -501,10 +511,15 @@ pub fn library_report_with(lib: &Library, params: &ReportParams) -> LibraryRepor
         } else {
             None
         };
-        let nc_gate = match (n_nc, answered_acc, nccal_rate) {
-            (0, _, _) | (_, None, _) | (_, _, None) => NcGate::NoData,
-            (_, Some(acc), Some(rate)) if acc > rate + params.nc_margin => NcGate::Pass,
-            (_, Some(acc), Some(rate)) => {
+        let nc_gate = match (answered_acc, nccal_rate) {
+            (None, _) | (_, None) => {
+                reasons.push(format!(
+                    "{jk}: no live or no negative-control answers (NC-CAL NO-DATA)"
+                ));
+                NcGate::NoData
+            }
+            (Some(acc), Some(rate)) if acc > rate + params.nc_margin => NcGate::Pass,
+            (Some(acc), Some(rate)) => {
                 reasons.push(format!(
                     "{jk}: live answered-accuracy {acc:.3} does not beat nccal \
                      agreement {rate:.3} by >{:.2} (NC-CAL FAIL)",
@@ -526,7 +541,10 @@ pub fn library_report_with(lib: &Library, params: &ReportParams) -> LibraryRepor
         };
 
         if let Some(frac) = crit_frac {
-            if frac < params.critical_fraction {
+            if frac
+                .partial_cmp(&params.critical_fraction)
+                .map_or(true, |o| o.is_lt())
+            {
                 reasons.push(format!(
                     "{jk}: critical calibration {frac:.2} < {:.2} ({calib_crit}/{} \
                      critical CALIBRATED)",
@@ -563,6 +581,13 @@ pub fn library_report_with(lib: &Library, params: &ReportParams) -> LibraryRepor
                 nc_gate,
             },
         );
+    }
+
+    if judges.is_empty() {
+        reasons.push("no judge has answered a question of this library".to_string());
+    }
+    if critical.is_empty() {
+        reasons.push("the library has no critical question".to_string());
     }
 
     let mut families: BTreeMap<String, usize> = BTreeMap::new();
@@ -682,10 +707,10 @@ mod tests {
     }
 
     #[test]
-    fn library_report_empty_is_ok() {
+    fn library_report_empty_is_insufficient() {
         let lib = Library::new();
         let rep = library_report(&lib);
-        assert_eq!(rep.overall.status, "OK");
+        assert_eq!(rep.overall.status, "INSUFFICIENT");
         assert!(rep.judges.is_empty());
         assert_eq!(rep.library.questions, 0);
     }
@@ -695,8 +720,8 @@ mod tests {
         let mut lib = Library::new();
         let q1 = q("one", true);
         let q2 = q("two", true);
-        lib.add_question(q1.clone());
-        lib.add_question(q2.clone());
+        lib.add_question(q1.clone()).unwrap();
+        lib.add_question(q2.clone()).unwrap();
         let jk = judge_key("j1", "0.1");
         for _ in 0..5 {
             lib.upsert_passport(&q1.id, &jk, Some(true), false, None);
@@ -734,7 +759,7 @@ mod tests {
     fn derivation_judge_excluded_from_report() {
         let mut lib = Library::new();
         let q1 = q("one", true);
-        lib.add_question(q1.clone());
+        lib.add_question(q1.clone()).unwrap();
         lib.upsert_passport(
             &q1.id,
             &judge_key("qprobe-derivation", "1"),
@@ -754,8 +779,8 @@ mod tests {
         let mut lib = Library::new();
         let q1 = q("one", true);
         let q2 = q("two", false);
-        lib.add_question(q1.clone());
-        lib.add_question(q2.clone());
+        lib.add_question(q1.clone()).unwrap();
+        lib.add_question(q2.clone()).unwrap();
         let jk = judge_key("j1", "0.1");
         // q1: 0/5 -> UNRELIABLE critical; q2: 5/5 CALIBRATED supporting
         for _ in 0..5 {
@@ -779,7 +804,7 @@ mod tests {
         // 5 critical questions, all answered 5/5 with 0/5 nccal agreement
         let qs: Vec<_> = (0..5).map(|i| q(&format!("c{i}"), true)).collect();
         for qq in &qs {
-            lib.add_question(qq.clone());
+            lib.add_question(qq.clone()).unwrap();
         }
         let jk = judge_key("oracle", "2.0");
         for qq in &qs {
@@ -803,7 +828,7 @@ mod tests {
     fn abstentions_tracked_separately() {
         let mut lib = Library::new();
         let q1 = q("one", false);
-        lib.add_question(q1.clone());
+        lib.add_question(q1.clone()).unwrap();
         let jk = judge_key("j1", "0.1");
         lib.upsert_passport(&q1.id, &jk, None, false, None);
         let rep = library_report(&lib);

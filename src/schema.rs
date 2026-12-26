@@ -344,19 +344,25 @@ pub fn evaluate_answer(q: &Question, answer: Option<&Value>) -> Option<bool> {
         Some(a) => a,
     };
     match q.qtype {
-        AnswerType::Choice => Some(answer == &Value::String(q.known_answer.clone()?)),
+        AnswerType::Choice => {
+            let a = answer.as_str()?;
+            if !q.options.as_ref()?.contains_key(a) {
+                return None;
+            }
+            Some(a == q.known_answer.as_deref()?)
+        }
         AnswerType::Noul => {
             let a = answer.as_str()?.to_lowercase();
-            if a == "null" {
-                None
-            } else {
+            if a == "yes" || a == "no" {
                 Some(a == q.known_answer.as_deref()?)
+            } else {
+                None
             }
         }
         AnswerType::Score => {
             let x = value_as_f64(answer)?;
-            let band = q.expected_band.as_ref()?;
-            Some(band[0] <= x && x <= band[1])
+            let (lo, hi) = band(q)?;
+            Some(lo <= x && x <= hi)
         }
     }
 }
@@ -372,7 +378,10 @@ pub fn evaluate_answer(q: &Question, answer: Option<&Value>) -> Option<bool> {
 /// The wrong key is derived deterministically:
 /// - choice: the next key in sorted order (cyclically)
 /// - noul: yes \<-\> no flipped, null stays null
-/// - score: a band of equal width placed just below the true band
+/// - score: a band one level wider than the true band, just below it, or just
+///   above it when the true band starts at level 0. A band covering every level
+///   has no control (`None`).
+/// - noul with a `null` key has no control either
 pub fn nccal_evaluate_answer(q: &Question, answer: Option<&Value>) -> Option<bool> {
     let answer = match answer {
         None | Some(Value::Null) => return None,
@@ -395,17 +404,32 @@ pub fn nccal_evaluate_answer(q: &Question, answer: Option<&Value>) -> Option<boo
             let flip = match q.known_answer.as_deref()? {
                 "yes" => "no",
                 "no" => "yes",
-                _ => "null",
+                // "null" is an abstention: there is no wrong key to agree with.
+                _ => return None,
             };
             Some(a == flip)
         }
         AnswerType::Score => {
             let x = value_as_f64(answer)?;
-            let band = q.expected_band.as_ref()?;
-            let (lo, hi) = (band[0], band[1]);
-            let span = hi - lo;
-            Some((lo - span - 1.0) <= x && x < lo)
+            let (lo, hi) = band(q)?;
+            let reach = hi - lo + 1.0;
+            let top = q.levels.as_ref()?.len().checked_sub(1)? as f64;
+            if lo > 0.0 {
+                Some(lo - reach <= x && x < lo)
+            } else if hi < top {
+                Some(hi < x && x <= hi + reach)
+            } else {
+                None
+            }
         }
+    }
+}
+
+/// The expected band of a score question, if it has two ends.
+fn band(q: &Question) -> Option<(f64, f64)> {
+    match q.expected_band.as_deref() {
+        Some(&[lo, hi]) => Some((lo, hi)),
+        _ => None,
     }
 }
 
@@ -417,6 +441,7 @@ fn value_as_f64(v: &Value) -> Option<f64> {
         Value::String(s) => s.trim().parse::<f64>().ok(),
         _ => None,
     }
+    .filter(|x| x.is_finite())
 }
 
 #[cfg(test)]
