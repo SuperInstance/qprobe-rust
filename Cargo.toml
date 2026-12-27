@@ -1,6 +1,6 @@
 [package]
 name = "qprobe"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.70"
 description = "Question-grid calibration for software artifacts: content-addressed questions, FNV-1a-64 hash-chained receipts, and exact Beta-Bernoulli judge passports with fail-closed gates."

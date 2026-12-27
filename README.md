@@ -110,6 +110,15 @@ lives in `examples/validate.rs` (`cargo run --example validate`).
 "calibrated at 0.5". Abstentions are tracked separately from
 answered-accuracy; the two are never pooled.
 
+## Proving ground
+
+The calibration math and ledger are exercised at scale on a Jetson AGX
+Thor (incomplete-beta exactness, the full status plane, 100k-receipt
+hash chains with tamper shapes, a 5,000-question x 20-judge library) in
+[`examples/thor_proving_ground.rs`](examples/thor_proving_ground.rs);
+measured results and reproduction steps live in
+[`docs/THOR-PROVING-GROUND.md`](docs/THOR-PROVING-GROUND.md).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

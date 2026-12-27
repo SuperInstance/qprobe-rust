@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-26
+
+### Added
+
+- `examples/thor_proving_ground.rs` + `docs/THOR-PROVING-GROUND.md`:
+  the calibration math and ledger exercised at scale on a Jetson AGX
+  Thor — incomplete-beta exactness (max error ~6e-12 vs closed forms
+  and symmetry), the full (n, k) status plane (501,501 buckets,
+  monotone and symmetric), 100k-receipt hash chains for both hashers
+  with edit/delete/reorder tamper detection, and a 5,000-question x
+  20-judge gated library report. Deterministic inputs; reproduction
+  steps in the doc. No API or semantics changes.
+
 ## [0.1.0] - 2026-12-24
 
 ### Added
