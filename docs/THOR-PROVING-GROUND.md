@@ -143,3 +143,21 @@ will differ (timestamps), file sizes must not.
 | exp5 Blake2b-64 | 920 MiB/s | 579 MiB/s |
 
 Measured 2026-12-26 on the ProArt (x86-64, RTX 4050 host, CPU side) under fleet load; deterministic counts/checksums matched the Thor run exactly, only rates moved.
+
+## GPU arm (Thor, 2026-12-26 evening)
+
+Vectorized regularized incomplete beta `I_x(a,b)` (Lentz continued
+fraction, 200 iterations, float64) on the Jetson AGX Thor GPU, harness
+`thor_math_queue.py` in freecps-rs `gpu/` (`exp_qprobe`), receipts in
+`~/thor-gpu-math/results.jsonl` on the Thor. Inputs uniform:
+x in [0.001, 0.999], a,b in [0.1, 50.1]. Checked against the symmetry
+identity `I_x(a,b) + I_{1-x}(b,a) = 1` evaluated independently.
+
+| batch | wall | evals/s | symmetry max err | out-of-range frac |
+|---:|---:|---:|---:|---:|
+| 1,000,000 | 1.30 s | 768,511 | 7.5e-15 | 0 |
+| 16,000,000 | 23.71 s | 674,782 | 9.1e-15 | 0 |
+
+Batch betainc is exact to float64 roundoff on the symmetry identity at
+16M evaluations; ~0.7M evals/s is continued-fraction-bound (200 fixed
+iterations, no early exit — an adaptive exit is the obvious speedup).
