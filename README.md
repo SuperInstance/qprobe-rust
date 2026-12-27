@@ -142,3 +142,16 @@ without evidence.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Limitations
+
+The default FNV-1a-64 chain is a fingerprint, not a MAC or a security
+boundary (see "Honest non-goals"), and ledger-tail truncation is only
+detectable against a head hash kept elsewhere. With too few scored
+answers the fail-closed status is `INSUFFICIENT`, by design.
+Smallest runnable use: `cargo run --example basic`.
+
+## Related crates
+
+[palaver-math](https://crates.io/crates/palaver-math) ·
+[training-throttle](https://crates.io/crates/training-throttle).

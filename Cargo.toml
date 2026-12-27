@@ -5,9 +5,9 @@ edition = "2021"
 rust-version = "1.70"
 description = "Question-grid calibration for software artifacts: content-addressed questions, FNV-1a-64 hash-chained receipts, and exact Beta-Bernoulli judge passports with fail-closed gates."
 documentation = "https://docs.rs/qprobe"
-homepage = "https://github.com/SuperInstance/qprobe-rust"
 repository = "https://github.com/SuperInstance/qprobe-rust"
 license = "MIT"
+readme = "README.md"
 keywords = ["calibration", "evaluation", "hash-chain", "beta-bernoulli", "question-grid"]
 categories = ["science", "data-structures", "algorithms"]
 
