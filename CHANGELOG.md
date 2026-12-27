@@ -31,6 +31,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a `null` key produced a control that only disagreed. Both helped a judge
   pass the gate.
 
+## [0.1.1] - 2026-12-26
+
+### Fixed
+
+- MSRV job: `Cargo.lock` is now committed and pins the dependency
+  graph to versions cargo 1.70 can build. `blake2b_simd` 1.0.4 and
+  1.0.5 declare `edition = "2024"`, which cargo 1.70 cannot parse, so
+  the build failed before it started; the graph is pinned to
+  `blake2b_simd` 1.0.3 and the releases of `serde`/`serde_json` and
+  their transitive dependencies that raised their own MSRV past 1.70.
+  The declared `rust-version` is unchanged.
+
+### Added
+
+- `examples/thor_proving_ground.rs` + `docs/THOR-PROVING-GROUND.md`:
+  the calibration math and ledger exercised at scale on a Jetson AGX
+  Thor — incomplete-beta exactness (max error ~6e-12 vs closed forms
+  and symmetry), the full (n, k) status plane (501,501 buckets,
+  monotone and symmetric), 100k-receipt hash chains for both hashers
+  with edit/delete/reorder tamper detection, and a 5,000-question x
+  20-judge gated library report. Deterministic inputs; reproduction
+  steps in the doc. No API or semantics changes.
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

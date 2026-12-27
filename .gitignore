@@ -1,1 +1,6 @@
 /target
+# Cargo.lock is committed on purpose. The MSRV job builds this crate
+# with cargo 1.70, and the lock pins the dependency graph to versions that
+# cargo 1.70 can parse (blake2b_simd 1.0.4 and 1.0.5 declare edition
+# 2024, which cargo 1.70 cannot read). If you update it, re-pin the
+# graph for 1.70 or the MSRV job goes red.
