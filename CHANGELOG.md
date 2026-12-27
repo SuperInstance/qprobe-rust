@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.1] - 2026-12-26
 
+### Fixed
+
+- MSRV job: `Cargo.lock` is now committed and pins the dependency
+  graph to versions cargo 1.70 can build. `blake2b_simd` 1.0.4 and
+  1.0.5 declare `edition = "2024"`, which cargo 1.70 cannot parse, so
+  the build failed before it started; the graph is pinned to
+  `blake2b_simd` 1.0.3 and the releases of `serde`/`serde_json` and
+  their transitive dependencies that raised their own MSRV past 1.70.
+  The declared `rust-version` is unchanged.
+
 ### Added
 
 - `examples/thor_proving_ground.rs` + `docs/THOR-PROVING-GROUND.md`:
