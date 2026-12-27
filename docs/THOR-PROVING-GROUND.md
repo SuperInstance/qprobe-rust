@@ -136,8 +136,10 @@ will differ (timestamps), file sizes must not.
 
 | measurement | Thor (aarch64) | ProArt (x86-64) |
 |---|---:|---:|
-| exp1 betainc throughput | 3.9M evals/s | _pending_ |
-| exp3 append 100k (FNV) | 905 ms | _pending_ |
-| exp3 verify 100k (FNV) | 524 ms | _pending_ |
-| exp4 library_report | 88 ms | _pending_ |
-| exp5 Blake2b-64 | 920 MiB/s | _pending_ |
+| exp1 betainc throughput | 3.9M evals/s | 3.15M evals/s |
+| exp3 append 100k (FNV) | 905 ms | 2,304 ms |
+| exp3 verify 100k (FNV) | 524 ms | 1,044 ms |
+| exp4 library_report | 88 ms | 260 ms |
+| exp5 Blake2b-64 | 920 MiB/s | 579 MiB/s |
+
+Measured 2026-12-26 on the ProArt (x86-64, RTX 4050 host, CPU side) under fleet load; deterministic counts/checksums matched the Thor run exactly, only rates moved.
