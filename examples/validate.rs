@@ -130,7 +130,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let jk = judge_key(judge.0, judge.1);
     let mut lib = Library::new();
     for q in &grid {
-        lib.add_question(q.clone());
+        lib.add_question(q.clone())?;
     }
     for r in ledger.receipts()? {
         lib.upsert_passport(&r.question_id, &jk, r.correct, r.nccal, None);

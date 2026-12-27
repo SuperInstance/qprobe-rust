@@ -21,7 +21,9 @@ values from it. Design notes live at
    asked.
 2. **The ledger** — an append-only JSONL chain of receipts, each one
    hashing the previous receipt's hash. Field edits, reordering, and
-   deletions all break the chain loudly; nothing is silently repaired.
+   deletions inside the chain break it loudly; nothing is silently repaired.
+   Lines cut from the end only show against a head hash kept elsewhere (or
+   to a handle that had already read them).
 3. **The passports** — per (question, judge\@version) Beta-Bernoulli
    posteriors with exact tail probabilities (regularized incomplete
    beta, no normal approximation), a fail-closed status trichotomy
@@ -32,6 +34,10 @@ values from it. Design notes live at
      any calibration claim passes.
    - **Critical-family gate** — ≥ 80% of critical questions CALIBRATED
      and none UNRELIABLE (the min-critical floor).
+
+   The report says `OK` only when there is at least one judge and one
+   critical question, and every judge passes both gates. Missing control
+   data is not a pass.
 
 ## Honest non-goals
 
@@ -70,7 +76,7 @@ ledger.append(&qid, "oracle", "1.0.0", "E0",
 
 // 3. Maintain the derived passport index.
 let mut lib = Library::new();
-lib.add_question(q);
+lib.add_question(q).unwrap();
 lib.upsert_passport(&qid, &judge_key("oracle", "1.0.0"), Some(true), false, None);
 
 let report = library_report(&lib);
@@ -118,6 +124,20 @@ hash chains with tamper shapes, a 5,000-question x 20-judge library) in
 [`examples/thor_proving_ground.rs`](examples/thor_proving_ground.rs);
 measured results and reproduction steps live in
 [`docs/THOR-PROVING-GROUND.md`](docs/THOR-PROVING-GROUND.md).
+
+## Install
+
+```toml
+[dependencies]
+qprobe = "0.2"
+```
+
+See crates.io for the published version.
+
+## Version history
+
+See CHANGELOG.md. 0.2.0 closes cases where a report or a ledger check passed
+without evidence.
 
 ## License
 

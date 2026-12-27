@@ -16,7 +16,8 @@
 //! 3. **The ledger is the source of truth.** Passports are a derived
 //!    index; anything not in the ledger does not exist, which is what
 //!    makes receipts and calibration the same story rather than two
-//!    features. [`crate::calibration`] rebuilds passports by replaying.
+//!    features. Nothing here replays the ledger for you: clear the index with
+//!    [`Library::reset_passports`] and fold each receipt back in.
 //!
 //! 4. **Negative controls live in a separate bucket suffix** (`|nccal`).
 //!    NC-CAL receipts update the nccal bucket only, never the live one. (C5)
@@ -107,17 +108,26 @@ impl Library {
                 raw.get("format").and_then(Value::as_str)
             )));
         }
-        for rec in raw
+        let records = raw
             .get("questions")
             .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
-        {
+            .ok_or_else(|| Error::validation("library has no list of questions"))?;
+        for rec in records {
             let q = Question::from_record(rec)?;
             lib.questions.insert(q.id.clone(), q);
         }
         if let Some(p) = raw.get("passports") {
             lib.passports = serde_json::from_value(p.clone())?;
+        }
+        if lib
+            .passports
+            .values()
+            .flat_map(|m| m.values())
+            .any(|b| b.k > b.n)
+        {
+            return Err(Error::validation(
+                "library has a passport with more correct answers than answers",
+            ));
         }
         Ok(lib)
     }
@@ -167,16 +177,27 @@ impl Library {
         Ok(())
     }
 
-    /// Add a question. Returns `false` (and does nothing) on duplicate id.
-    pub fn add_question(&mut self, mut q: Question) -> bool {
+    /// Add a question. Returns `Ok(false)` (and does nothing) on a duplicate
+    /// id.
+    ///
+    /// # Errors
+    /// [`Error::Validation`] if the question breaks a schema rule or carries an
+    /// id that is not its content hash: a library holding it could be saved
+    /// but not loaded.
+    pub fn add_question(&mut self, mut q: Question) -> Result<bool> {
+        q.validate()?;
         if q.id.is_empty() {
             q.assign_id();
+        } else if q.id != q.compute_id() {
+            return Err(Error::validation(
+                "question was edited after its id was assigned",
+            ));
         }
         if self.questions.contains_key(&q.id) {
-            return false;
+            return Ok(false);
         }
         self.questions.insert(q.id.clone(), q);
-        true
+        Ok(true)
     }
 
     /// Fetch a question by content id.
@@ -216,11 +237,11 @@ impl Library {
             .or_default();
         bucket.last_ts = ts.unwrap_or_else(utc_now_iso_seconds);
         match correct {
-            None => bucket.abstentions += 1,
+            None => bucket.abstentions = bucket.abstentions.saturating_add(1),
             Some(c) => {
-                bucket.n += 1;
+                bucket.n = bucket.n.saturating_add(1);
                 if c {
-                    bucket.k += 1;
+                    bucket.k = bucket.k.saturating_add(1).min(bucket.n);
                 }
             }
         }
@@ -317,8 +338,8 @@ mod tests {
     fn add_and_dedup() {
         let mut lib = Library::new();
         let q = sample_question("q-one");
-        assert!(lib.add_question(q.clone()));
-        assert!(!lib.add_question(q), "duplicate id is a no-op");
+        assert!(lib.add_question(q.clone()).unwrap());
+        assert!(!lib.add_question(q).unwrap(), "duplicate id is a no-op");
         assert_eq!(lib.questions().len(), 1);
     }
 
@@ -328,7 +349,7 @@ mod tests {
         let path = dir.path().join("library.json");
         let mut lib = Library::new();
         let q = sample_question("roundtrip");
-        lib.add_question(q.clone());
+        lib.add_question(q.clone()).unwrap();
         lib.upsert_passport(&q.id, &judge_key("j1", "0.1"), Some(true), false, None);
         lib.upsert_passport(&q.id, &judge_key("j1", "0.1"), None, false, None);
         lib.upsert_passport(&q.id, &judge_key("j1", "0.1"), Some(false), true, None);
@@ -369,11 +390,12 @@ mod tests {
     #[test]
     fn stats_counts() {
         let mut lib = Library::new();
-        lib.add_question(sample_question("s1"));
+        lib.add_question(sample_question("s1")).unwrap();
         let mut other = sample_question("s2");
         other.family = "http".into();
         other.criticality = Criticality::Supporting;
-        lib.add_question(other);
+        other.assign_id();
+        lib.add_question(other).unwrap();
         let st = lib.stats();
         assert_eq!(st.questions, 2);
         assert_eq!(st.families["hashing"], 1);

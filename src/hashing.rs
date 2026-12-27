@@ -39,7 +39,7 @@ pub const CANARY_STRING: &str = "caf\u{e9} \u{394} \u{65e5}\u{672c}\u{8a9e}";
 /// `0x24a555471370b18d`, which is what FNV-1a-64 (64-bit) produces. The
 /// comparison is therefore on values, preserving the spec literal.
 pub const CANARY_VALUE: u64 = 0x0000_24A5_5547_1370_B18D;
-pub const CANARY_HEX: &str = "024a555471370b18d";
+pub const CANARY_HEX: &str = "24a555471370b18d";
 
 /// FNV-1a-64 over raw bytes. Empty input yields [`FNV64_OFFSET_BASIS`].
 pub fn fnv1a64(data: &[u8]) -> u64 {

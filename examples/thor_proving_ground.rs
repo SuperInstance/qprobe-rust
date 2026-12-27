@@ -290,7 +290,7 @@ fn exp_library() {
             q.criticality = Criticality::Critical;
         }
         let qid = q.assign_id();
-        assert!(lib.add_question(q));
+        assert!(lib.add_question(q).unwrap());
         qids.push(qid);
     }
     let grid_ms = ms(t);

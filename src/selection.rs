@@ -116,8 +116,7 @@ pub fn sample_top_variance(
     }
     rows.sort_by(|a, b| {
         b.variance
-            .partial_cmp(&a.variance)
-            .unwrap_or(std::cmp::Ordering::Equal)
+            .total_cmp(&a.variance)
             .then_with(|| a.qid.cmp(&b.qid))
             .then_with(|| a.status.cmp(&b.status))
     });
@@ -135,8 +134,7 @@ pub fn sample_top_variance(
     // Re-establish the descending-variance presentation order.
     picked.sort_by(|a, b| {
         b.variance
-            .partial_cmp(&a.variance)
-            .unwrap_or(std::cmp::Ordering::Equal)
+            .total_cmp(&a.variance)
             .then_with(|| a.qid.cmp(&b.qid))
             .then_with(|| a.status.cmp(&b.status))
     });
@@ -297,7 +295,7 @@ mod tests {
         );
         q.known_answer = Some("yes".into());
         q.assign_id();
-        lib.add_question(q.clone());
+        lib.add_question(q.clone()).unwrap();
         let rows = rows_for_library(&lib, "j1", "0.1", &Gates::default());
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].qid, q.id);

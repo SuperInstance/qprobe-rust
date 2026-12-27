@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0]
+
+### Changed (breaking)
+
+- `library_report` is `INSUFFICIENT` when there is no judge, no critical
+  question, or a judge lacks live or negative-control answers.
+- `Library::add_question` returns `Result<bool>` and refuses a question that
+  could not be loaded again.
+- An answer that is not one of a question's answers is an abstention, not a
+  wrong answer.
+- `CANARY_HEX` is the 16-digit hash (it had a 17th digit).
+
+### Fixed
+
+- `Ledger::verify` reads the file again; an unreadable ledger is an error, and
+  receipts seen earlier that have gone are reported.
+- Untouched receipts containing decimal numbers could fail verification after
+  reloading.
+- Appending after a lost final newline corrupted the ledger.
+- `P(q > 0.5)` was negative for very large buckets; it is now computed, or NaN.
+- A bucket with more correct than answered is refused on load and never
+  `CALIBRATED`.
+- The negative control for a score band at level 0 could not be agreed with,
+  and a `null` key produced a control that only disagreed. Both helped a judge
+  pass the gate.
+
 ## [0.1.1] - 2026-12-26
 
 ### Fixed
